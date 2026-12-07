@@ -1,0 +1,76 @@
+# --- project ---
+manuscript/
+
+# --- secrets / local config ---
+.env
+.env.*
+!.env.example
+deploy/tls/*.pem
+deploy/tls/*.key
+deploy/tls/*.crt
+*.key
+**/secrets/*
+!**/secrets/.gitkeep
+
+# --- guideline corpus (operator-supplied; large + licensed — never commit) ---
+data/excerpt_guidelines/*
+!data/excerpt_guidelines/.gitkeep
+!data/excerpt_guidelines/manifest.example.json
+# real manifest.json is operator-specific (may carry unpublished refs) — keep it local
+data/excerpt_guidelines/manifest.json
+# --- full-publication archival copies for partial-page-extract provenance (DEVIATIONS #167) ---
+# never scanned or read by any ingestion code path — see data/guideline_sources/README.md
+data/guideline_sources/*
+!data/guideline_sources/.gitkeep
+!data/guideline_sources/README.md
+# Ingestion crops (ARCH-044): derived from the source PDFs, regenerated on ingest.
+data/ingest_artifacts/*
+!data/ingest_artifacts/.gitkeep
+
+# --- patient record datasets (synthetic OR de-identified) — NEVER commit any
+#     dataset file, even de-identified. Only small text sidecars are tracked. ---
+data/patient_records/**
+!data/patient_records/**/
+!data/patient_records/**/.gitkeep
+!data/patient_records/**/DATASET.md
+!data/patient_records/**/field_mapping.yaml
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.sqlite3
+
+# --- node / frontend ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# --- editors / os ---
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# --- docker / runtime volumes (if bind-mounted locally) ---
+.docker-data/
+
+# --- study outputs: per-query rows and generated responses are PHI-derived;
+#     never commit ---
+backend/results/*
+!backend/results/.gitkeep
+!backend/results/README.md
+
+# Machine-specific Compose overrides (CPU/GPU pinning)
+docker-compose.override.yml

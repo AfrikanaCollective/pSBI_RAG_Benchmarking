@@ -1,0 +1,137 @@
+# pSBI RAG — single-host self-hosted deployment (ARCHITECTURE.md §2).
+# Profiles:  core = proxy, frontend, api, worker, postgres, redis, qdrant
+#            dev  = core + llm-gateway stub (offline, deterministic)
+# Only the proxy publishes ports. Core flows need no external network.
+# Secrets come from .env (copy .env.example). Host-specific CPU/GPU pinning
+# goes in docker-compose.override.yml (gitignored).
+
+x-backend: &backend
+  build:
+    context: ./backend
+  env_file: .env
+  user: "10001:10001"
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    qdrant: {condition: service_started}
+  # Reach a gateway published on the host's localhost (Linux needs host-gateway).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - hf-model-cache:/home/appuser/.cache/huggingface
+    # Corpus: worker parses what api uploads; crops + VLM cache shared.
+    - ./data/excerpt_guidelines:/app/data/excerpt_guidelines
+    - ./data/ingest_artifacts:/app/data/ingest_artifacts
+    # Archival originals: never scanned; read-only (data/guideline_sources/README.md).
+    - ./data/guideline_sources:/app/data/guideline_sources:ro
+    # Attested de-identified datasets (PHI): never leave the host.
+    - ./data/patient_records:/app/data/patient_records
+    # Operator-attested study config, read-only: edit on the host.
+    - ./data/query_areas.yaml:/app/data/query_areas.yaml:ro
+    - ./data/clinical_concepts.yaml:/app/data/clinical_concepts.yaml:ro
+    - ./data/area_reference_sets.yaml:/app/data/area_reference_sets.yaml:ro
+    - ./data/combined_query.yaml:/app/data/combined_query.yaml:ro
+    - ./data/reviewer_consent.yaml:/app/data/reviewer_consent.yaml:ro
+    - ./data/record_schema.json:/app/data/record_schema.json:ro
+    # Study outputs (gitignored). Host dir needs `chmod -R a+rwX` (uid 10001).
+    - ./backend/results:/app/results
+    # Optional gateway CA bundle (gitignored *.pem).
+    - ./deploy/tls:/app/deploy/tls:ro
+
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    profiles: ["core", "dev"]
+    depends_on: [api, frontend]
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/tls:/etc/nginx/tls:ro
+    healthcheck:
+      # 127.0.0.1, not localhost: busybox wget tries ::1 first (HRP#102).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+    profiles: ["core", "dev"]
+    expose: ["80"]
+
+  api:
+    <<: *backend
+    profiles: ["core", "dev"]
+    expose: ["8000"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz').status==200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    <<: *backend
+    profiles: ["core", "dev"]
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info"]
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["core", "dev"]
+    environment:
+      POSTGRES_DB: psbi_rag
+      POSTGRES_USER: psbi_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set in .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set in .env}
+    expose: ["5432"]
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U psbi_admin -d psbi_rag"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["core", "dev"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set in .env}"]
+    expose: ["6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env}
+
+  qdrant:
+    # As in the predecessor; pin to a tag matching qdrant-client (1.19.0 in
+    # requirements-lock.txt) before the study runs.
+    image: qdrant/qdrant:latest
+    profiles: ["core", "dev"]
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set in .env}
+    expose: ["6333"]
+    volumes: ["qdrant-data:/qdrant/storage"]
+
+  llm-gateway:
+    build:
+      context: ./backend
+    env_file: .env
+    profiles: ["dev"]
+    command: ["python", "-m", "app.llm.stub_server"]
+    expose: ["8080"]
+    # Deterministic offline fake of the self-hosted gateway. Real runs point
+    # LLM_GATEWAY_URL at the actual gateway and use the `core` profile.
+
+volumes:
+  pg-data:
+  redis-data:
+  qdrant-data:
+  hf-model-cache:

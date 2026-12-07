@@ -1,0 +1,23 @@
+# Template for data/selected_retrieval_config.yaml: the one retrieval
+# configuration the reviewer study runs (PRD-021, ARCH-007). Copy to
+# data/selected_retrieval_config.yaml and fill it in from an evaluation run's
+# statistical_summary.json ("configurations_by_k"), using the rule agreed for
+# OQ-3. app.retrieval.retrieval_config.load_selected_config refuses the file
+# while any attestation field below is blank or TODO.
+
+retrieval:
+  bm25_weight: 0.0          # TODO: from the evaluation study
+  top_k: 8                  # TODO: from the evaluation study
+  fusion: minmax
+  lexical_scorer: okapi
+  selection: fused          # OQ-8: fused unless per_guideline was also evaluated
+  rerank: false             # OQ-8
+  min_score: null           # OQ-8
+
+level1: all_assessed        # TODO: present_only | all_assessed
+level2: enriched            # TODO: raw | enriched
+
+source_run_id: TODO         # backend/results/ablation/<run_id>
+selection_rule: TODO        # the OQ-3 rule, in words
+attested_by: TODO
+attested_on: TODO

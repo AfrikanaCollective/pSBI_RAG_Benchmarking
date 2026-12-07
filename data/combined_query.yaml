@@ -1,0 +1,79 @@
+# Operator-authored combined query for the RAG vs no-RAG sub-study
+# (RAG-VS-NORAG-PROPOSAL.md §4; DEVIATIONS.md #328-#335).
+#
+# Drafted by Claude 2026-11-12 from data/query_areas.yaml; attested by Timothy
+# Tuti (Primary Investigator), Nov 12th 2026 (DEVIATIONS.md #339). Code may use
+# this file only while every attestation field below is filled in (same rule
+# as query_areas.yaml and clinical_concepts.yaml). No code reads it yet.
+#
+# One question per patient covering all four query areas, answered in one
+# response under four fixed headings. The question is built exactly like an
+# area question:
+#   "What does the guideline recommend about <opening> based only on the
+#    content provided below:"
+# followed by the record facts listed under `record_facts`.
+#
+# Drafting rules followed:
+# - Every word in `opening` is taken from the four area openings in
+#   query_areas.yaml (the sparse index does no stemming), only joined and
+#   lightly de-duplicated ("bacterial infection or neonatal sepsis" once).
+# - The same question is used for in-scope records and for negatives. Adding
+#   wording for a well baby (e.g. "babies without risk factors") only for
+#   negatives would tell retrieval which group a case is in, so it is not done.
+# - Wording rule (CLAUDE.md §3 rules 2 and 4): the question asks what the
+#   guidelines SAY; it does not ask the system to classify this baby or to
+#   choose its treatment.
+#
+# Known limit for retrieval design (a), one search on the whole question:
+# the reranker reads at most 512 tokens of question + passage, so this long
+# opening plus the record facts leaves less room for the passage than an area
+# question does. Design (b) searches each heading's own area opening instead
+# (`topic_area` below), which is why both designs are compared (§5).
+
+authored_by: "Timothy Tuti"
+authored_role: "Primary Investigator"
+authored_date: "Nov 12th 2026"
+attested: "Timothy Tuti (Primary Investigator)"
+
+opening: >-
+  possible bacterial infection or neonatal sepsis in a newborn or young
+  infant, under four headings: Assessment: risk factors and clinical
+  indicators of infection, including signs, symptoms, red flags and danger
+  signs; Investigations: blood cultures and other microbiology or
+  bacteriology, lumbar puncture, and inflammatory markers before and during
+  antibiotic treatment; Severity classification: case definitions or
+  categorization for the severity or risk of infection and the admit
+  category or level of care setting for each class; Antibiotic course:
+  empiric antibiotics, dose by weight and age, route and frequency, duration
+  of therapy, treatment failure, when to review, switch, change or stop
+  antibiotics
+
+# Union of the four areas' record_facts. `age_days_with_band` replaces plain
+# `age_days` (it renders the age and the dose-table band, e.g. "aged 12 days
+# (7 days and over; 7-59 days)"). Age bands and weight renderings are read
+# from the antibiotic_course area in query_areas.yaml, not copied here.
+record_facts:
+  - age_days_with_band
+  - gestational_age
+  - weight_kg
+  - care_setting
+  - presenting_complaint
+  - maternal_risk_factors      # present and assessed-absent
+  - vitals
+  - examination_findings       # present and assessed-absent
+
+# Answer headings, in this order. `topic_area` names the query_areas.yaml area
+# whose opening is that heading's own search question in design (b), and whose
+# attested reference set (data/area_reference_sets.yaml) scores that heading.
+headings:
+  - title: "Assessment"
+    topic_area: assessment
+  - title: "Investigations"
+    topic_area: investigations
+  - title: "Severity classification"
+    topic_area: severity_classification
+  - title: "Antibiotic course"
+    topic_area: antibiotic_course
+
+# Shown under a heading with no supported content, instead of filling it.
+empty_heading_text: "No guideline text found for this heading."

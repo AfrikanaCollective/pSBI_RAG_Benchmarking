@@ -1,0 +1,243 @@
+# Operator-authored clinical-concept vocabulary (SCOPE-2.6 / ARCH-042 §9.4;
+# PRD-057; DEVIATIONS.md #143/#144/#146/#147/#148/#153).
+#
+# TEMPLATE ONLY -- every "TODO_CONFIRM" below must be replaced by the
+# operator before this file can be used for real. app/records/concepts.py's
+# loader fails closed (raises ConceptVocabularyNotAttested) on any entry
+# still carrying a placeholder -- it does not silently fall back to a
+# guess. A coding session must never be the one deciding a clinical
+# threshold, a synonym, or a source citation; only the operator does.
+#
+# Every concept needs a non-empty `source` (a named guideline, clinical
+# reference, or institutional protocol the threshold comes from). Entries
+# here are internal retrieval-signal labels ONLY -- used by Phase 7's
+# orchestration ablation (PHASE7-PROPOSAL.md) to augment a search query
+# before/after retrieval. They are never quoted or referenced as guideline
+# content in any answer (CLAUDE.md §3 rule 3): only a retrieved chunk's own
+# verbatim quote can support an answer segment.
+#
+# `synonyms` (optional) covers spelling variants and phrase-level
+# equivalents alike, in one list -- e.g. "tachypnoea" / "tachypnea" / "fast
+# breathing" -- all operator-curated, never auto-generated (DEVIATIONS #147).
+#
+# `field` must be a real app.records.access.extract_features() path -- the
+# fixed schema fields are (not app-defined "demographics"/free-form names):
+#   vitals.{heart_rate_bpm, resp_rate_bpm, systolic_bp_mmhg, diastolic_bp_mmhg,
+#           mean_bp_mmhg, temperature_c, spo2_percent, weight_g,
+#           capillary_refill_seconds}
+#   encounter.{gestational_age_weeks, birth_weight_g, day_of_life, ward,
+#              care_setting, presenting_complaint, triage_category}
+#   sex, date_of_birth (present in the record, but NOT numeric -- the
+#     evaluator only compares int/float values; a concept referencing these
+#     loads fine but never fires today, see DEVIATIONS #153)
+#   examination_findings.<name>, maternal_risk_factors.<name> (boolean signs
+#     -- use operator "present", see below)
+#
+# `operator` is one of:
+#   ">" "<" ">=" "<=" "="   -- threshold: field compared against `value`
+#   "between"               -- range: `low <= field <= high` (inclusive both
+#                              ends; needs `low`+`high`, not `value`)
+#   "present"               -- boolean: fires only when field is exactly
+#                              `True` (an assessed, positive exam finding /
+#                              maternal risk factor); needs no
+#                              `value`/`low`/`high`. Use for signs like
+#                              apnoea/grunting that are already booleans in
+#                              the record, not numeric thresholds.
+#   "value"                 -- derived value: fires whenever `field` is a
+#                              number, and adds the value itself to the query,
+#                              multiplied by `scale` (e.g. 0.001 for g -> kg),
+#                              with `unit`, once per entry in `renderings`:
+#                              {round_to: <step or null>, decimals: <n or null>}
+#                              (null round_to = as provided; null decimals =
+#                              as many as needed). Rounding is half-up. Needs
+#                              no `value`/`low`/`high`. DEVIATIONS.md #248.
+
+authored_by: "Timothy Tuti"
+authored_date: "19 Sep 2026"
+
+concepts:
+  tachypnoea:
+    field: vitals.resp_rate_bpm
+    operator: ">="
+    value: 60
+    source: "operator-curated"
+    synonyms: ["fast breathing", "high respiratory rate", "tachypnea", "rapid breathing", "≥ 60 breaths per minute",
+               "respiratory distress"]
+    notes: "neonatal, RR at rest"
+
+  fever:
+    field: vitals.temperature_c
+    operator: ">="
+    value: 38.0
+    source: "operator-curated"
+    synonyms: ["high body temperature", "≥ 38 °C", "temperature instability", "hyperthermia", "temperature abnormality"]
+    notes: "neonatal, A rectal temperature (gold). armpit or ear readings (unreliable)"
+
+  hypothermia:
+    field: vitals.temperature_c
+    operator: "<"
+    value: 35.5
+    source: "operator-curated"
+    synonyms: ["low body temperature", "< 35.5 °C", "temperature instability", "temperature abnormality"]
+    notes: "neonatal, rectal temperature (gold); armpit or ear readings (unreliable)"
+
+  slow capillary refill:
+    field: vitals.capillary_refill_seconds
+    operator: ">="
+    value: 3
+    source: "operator-curated"
+    synonyms: ["delayed capillary refill", "prolonged capillary refill" ]
+    notes: "neonatal, poor peripheral perfusion"
+
+  tachycardia:
+    field: vitals.heart_rate_bpm
+    operator: ">="
+    value: 180
+    source: "operator-curated"
+    synonyms: ["tachyarrhythmia"]
+    notes: "neonatal, abnormally fast heart rate that exceeds the normal physiological range for a newborn"
+
+  bradycardia:
+    field: vitals.heart_rate_bpm
+    operator: "<"
+    value: 110
+    source: "operator-curated"
+    synonyms: ["bradyarrhythmia", "brachycardia" ]
+    notes: "Heart rate is slower than normal for their age and developmental stage"
+
+  hypoxia:
+    field: vitals.spo2_percent
+    operator: "<"
+    value: 90
+    source: "operator-curated"
+    synonyms: ["hypoxemia", "SPO2 < 90%", "reduced oxygen saturation"]
+    notes: "Pulse oximetry less than 90% in newborns"
+
+  # Based on baby's demographics
+  preterm:
+    field: encounter.gestational_age_weeks
+    operator: "<"
+    value: 37
+    source: "operator-curated"
+    synonyms: ["prematurity", "< 37 weeks"]
+    notes: "WHO: any baby born alive before 37 completed weeks of pregnancy are completed"
+
+  low birth weight:
+    field: encounter.birth_weight_g
+    operator: "<"
+    value: 2500
+    source: "operator-curated"
+    synonyms: ["lbw", "vlbw", "elbw"]
+    notes: "WHO: less than 2500 grams at birth, regardless of how long the pregnancy lasted"
+
+  birth weight (kg):
+    field: encounter.birth_weight_g
+    operator: "value"
+    scale: 0.001
+    unit: "kg"
+    renderings:
+      - {round_to: null, decimals: null}   # as provided, e.g. 2350 g -> 2.35 kg
+      - {round_to: 0.25, decimals: 2}      # nearest 0.25 kg, e.g. 2.25 kg
+      - {round_to: 1, decimals: 1}         # nearest whole kg, e.g. 2.0 kg (4 -> 4.0)
+      - {round_to: 1, decimals: 2 }         # nearest whole kg, e.g. 2.00 kg (4 -> 4.00)
+      # Kenya dose-table row labels (DEVIATIONS.md #256): 0-6 days "1.00".."2.00"
+      # in 0.25 steps, then "2.50", "3.00", "4.00"; 7 days & over "2.5", "3.0",
+      # "4.0", "5.0". With the renderings above and these two, every weight's
+      # nearest row label is rendered (exact midpoints render the upper row).
+      - {round_to: 0.5, decimals: 2}       # nearest 0.5 kg, e.g. 2.50 kg (0-6-day rows)
+      - {round_to: 0.5, decimals: 1}       # nearest 0.5 kg, e.g. 2.5 kg (7-day rows)
+    source: "operator-curated"
+    notes: "Birth weight in kg as provided, and rounded to the nearest 0.25 kg and the nearest whole kg, to line up with weight-banded dose tables (operator instruction 2026-10-01); nearest 0.5 kg added to match the Kenya dose-table row labels (operator instruction 2026-10-05)"
+
+  early onset:
+    field: encounter.day_of_life
+    operator: "<"
+    value: 3
+    source: "operator-curated"
+    synonyms: ["< 3 days", "< 72 hours"]
+    notes: "WHO: Early onset"
+
+  late onset:
+    field: encounter.day_of_life
+    operator: "between"
+    low: 3
+    high: 6
+    source: "operator-curated"
+    synonyms: ["3 days to < 7 days", "> 72 hours"]
+    notes: "WHO: Range between 3 days <7 days"
+
+  0–6 days:
+    field: encounter.day_of_life
+    operator: "between"
+    low: 0
+    high: 6
+    source: "operator-curated"
+    synonyms: ["0–6"]
+    notes: "WHO: Range between 0 days <7 days"
+
+  7–59 days:
+    field: encounter.day_of_life
+    operator: "between"
+    low: 7
+    high: 59
+    source: "operator-curated"
+    synonyms: ["7–59"]
+    notes: "WHO: Range between 7 days <60 days"
+
+  maternal infection:
+    field: maternal_risk_factors.maternal_infection
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["maternal sepsis", "chorioamnionitis", "maternal fever"]
+    notes: "maternal-history sign, not the newborn's own examination_findings"
+
+  prom:
+    field: maternal_risk_factors.prom
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["prolonged rupture of membranes", "premature rupture of membranes"]
+    notes: "maternal-history sign, not the newborn's own examination_findings"
+
+  apnoea:
+     field: examination_findings.apnoea
+     operator: "present"
+     source: "operator-curated"
+     synonyms: ["apnea"]
+     notes: "fires only when apnoea was assessed and present"
+
+  floppy:
+    field: examination_findings.floppy
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["floppiness", "movement only when stimulated", "no movement at all", "lethargy"]
+    notes: "fires only when floppy was assessed and present"
+
+  difficulty feeding:
+    field: examination_findings.difficulty_feeding
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["feeding difficulties", "not feeding well", "poor feeding"]
+    notes: "fires only when difficulty feeding was assessed and present"
+
+  difficulty breathing:
+    field: examination_findings.difficulty_breathing
+    operator: "present"
+    source: "operator-curated"
+    # Added 2026-10-14 on the operator's instruction (DEVIATIONS.md #301).
+    # No synonyms yet: synonyms are operator-curated only.
+    notes: "fires only when difficulty breathing was assessed and present"
+
+  bulging_fontanelle:
+    field: examination_findings.bulging_fontanelle
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["bulging anterior fontanelle"]
+    notes: "fires only when difficulty feeding was assessed and present"
+
+  indrawing:
+    field: examination_findings.indrawing
+    operator: "present"
+    source: "operator-curated"
+    synonyms: ["in-drawing"]
+    notes: "fires only when difficulty feeding was assessed and present"
+

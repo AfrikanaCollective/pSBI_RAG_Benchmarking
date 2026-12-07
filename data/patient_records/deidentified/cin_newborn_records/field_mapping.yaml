@@ -1,0 +1,99 @@
+# Field mapping: cin_newborn_records (EAV) -> backend/app/schemas/record.py
+# Consumed by backend/app/ingestion/eav.py for BOTH ranking_dataset.csv and
+# ablation_rag_dataset.csv (same source, same structure; DEVIATIONS.md #3).
+#
+# Tri-state: "TRUE" = assessed present, "FALSE" = assessed absent (a list item
+# with present/active=False), "NA" / empty / missing row = not assessed (no
+# item). eav.py's null literals handle "NA" for every payload transform.
+#
+# triage_category is NOT mapped into the payload. It is a study label
+# (`study_labels` below), stored outside the encrypted record, and never
+# reaches retrieval, a prompt or a reviewer (PRD-005). The literal "None"
+# marks a negative case and is kept as a value, not nulled (DEVIATIONS.md #6).
+
+dataset_id: cin_newborn_records
+provenance: deidentified-anonymised
+schema_version: "1.5.0"
+
+identity:
+  record_id: "{key}"
+  mrn: "DEID-{key}"
+
+# study labels: kept outside the payload (patient_record.triage_stratum /
+# is_negative). An unexpected value aborts ingestion.
+study_labels:
+  triage_stratum:
+    source: triage_category
+    allowed: [Critical, Substantial, Moderate, Low, Minimal, "None"]
+    negative_values: ["None"]   # "None" = does not qualify as pSBI (PRD-003)
+
+# vitals rows take their timestamp from this source field
+vitals_recorded_at_from: admission_date_time
+
+# single-value source field -> record.py path + transform
+fields:
+  # --- demographics ---
+  age_days:            { target: encounter.day_of_life,             transform: to_int }
+  birth_weight:        { target: encounter.birth_weight_g,          transform: kg_to_g }   # kg -> g
+  gestational_age:     { target: encounter.gestational_age_weeks,   transform: to_float }
+  sex:                 { target: sex,                               transform: sex_norm }
+  weight_now:          { target: vitals.0.weight_g,                 transform: kg_to_g }   # kg -> g
+  # --- encounter_details ---
+  admission_date_time: { target: encounter.admitted_at,             transform: parse_datetime }
+  care_setting:        { target: encounter.care_setting,            transform: identity }
+  # birth_date_time (added 2026-10-14) is deliberately NOT mapped, so it is
+  # never stored: date_of_birth stays derived (admitted_at - age_days) on the
+  # operator's instruction (HRP#298).
+  # --- vitals ---
+  heart_rate:          { target: vitals.0.heart_rate_bpm,           transform: to_float }
+  respiratory_rate:    { target: vitals.0.resp_rate_bpm,            transform: to_float }
+  oxygen_saturation:   { target: vitals.0.spo2_percent,             transform: to_float }
+  temparature:         { target: vitals.0.temperature_c,            transform: to_float }   # source misspelling, kept
+  capillary_refill:    { target: vitals.0.capillary_refill_seconds, transform: to_float }
+
+# repeated-field families -> list[...] entries (one per member recorded as TRUE/FALSE).
+# For medications AND interventions, `started_at` is taken from `admission_date_time`,
+# i.e. it equals `encounter.admitted_at` for every record (this dataset has no
+# per-drug start time). `stopped_at` is absent in the source and stays null
+# (HRP#39). `recorded_at`/`started_at` here parse the same source string
+# with the same transform used for `encounter.admitted_at`, so the values are
+# identical by construction (asserted in tests/test_eav_mapping.py).
+list_targets:
+  examination_findings:
+    target: examination_findings
+    present_key: present
+    recorded_at_from: admission_date_time
+    ts_key: recorded_at
+    # difficulty_breathing added with the 2026-10-14 export (HRP#298)
+    members: [apnoea, bulging_fontanelle, central_cyanosis, convulsions, crackles,
+              difficulty_breathing, difficulty_feeding, floppy, grunting, indrawing,
+              irritable]
+  interventions:
+    target: interventions
+    active_key: active
+    started_at_from: admission_date_time   # == encounter.admitted_at
+    ts_key: started_at
+    members: [antibiotics, cpap, feeds, fluids, kmc, oxygen, phenobarbital]
+  medications:
+    target: medications
+    active_key: active
+    started_at_from: admission_date_time   # == encounter.admitted_at
+    ts_key: started_at
+    members: [ampicillin, ceftazidime, ceftriaxone, gentamicin, penicillin]
+  # maternal history, not the newborn's own signs -- schema v1.4.0's
+  # maternal_risk_factors[] (HRP#139). "prom" = premature/prolonged
+  # rupture of membranes (operator-confirmed, 2026-09-18).
+  maternal_risk_factors:
+    target: maternal_risk_factors
+    present_key: present
+    recorded_at_from: admission_date_time
+    ts_key: recorded_at
+    members: [maternal_infection, prom]
+
+# derived (approximate; nullable)
+derived:
+  date_of_birth: { rule: admitted_minus_days }   # admitted_at - day_of_life
+
+# static values applied to every record where unset
+defaults:
+  consent_flags: { deidentified: true }

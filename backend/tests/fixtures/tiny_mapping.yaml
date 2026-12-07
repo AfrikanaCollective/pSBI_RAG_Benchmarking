@@ -1,0 +1,51 @@
+# Trimmed copy of the real field_mapping.yaml shape, for offline tests.
+dataset_id: tiny
+provenance: deidentified-anonymised
+schema_version: "1.5.0"
+identity: { record_id: "{key}", mrn: "DEID-{key}" }
+study_labels:
+  triage_stratum:
+    source: triage_category
+    allowed: [Critical, Substantial, Moderate, Low, Minimal, "None"]
+    negative_values: ["None"]
+vitals_recorded_at_from: admission_date_time
+fields:
+  age_days:            { target: encounter.day_of_life, transform: to_int }
+  birth_weight:        { target: encounter.birth_weight_g, transform: kg_to_g }
+  gestational_age:     { target: encounter.gestational_age_weeks, transform: to_float }
+  sex:                 { target: sex, transform: sex_norm }
+  weight_now:          { target: vitals.0.weight_g, transform: kg_to_g }
+  admission_date_time: { target: encounter.admitted_at, transform: parse_datetime }
+  care_setting:        { target: encounter.care_setting, transform: identity }
+  heart_rate:          { target: vitals.0.heart_rate_bpm, transform: to_float }
+  temparature:         { target: vitals.0.temperature_c, transform: to_float }
+  capillary_refill:    { target: vitals.0.capillary_refill_seconds, transform: to_float }
+list_targets:
+  examination_findings:
+    target: examination_findings
+    present_key: present
+    recorded_at_from: admission_date_time
+    ts_key: recorded_at
+    members: [apnoea, grunting]
+  interventions:
+    target: interventions
+    active_key: active
+    started_at_from: admission_date_time
+    ts_key: started_at
+    members: [oxygen]
+  medications:
+    target: medications
+    active_key: active
+    started_at_from: admission_date_time
+    ts_key: started_at
+    members: [gentamicin, penicillin]
+  maternal_risk_factors:
+    target: maternal_risk_factors
+    present_key: present
+    recorded_at_from: admission_date_time
+    ts_key: recorded_at
+    members: [maternal_infection, prom]
+derived:
+  date_of_birth: { rule: admitted_minus_days }
+defaults:
+  consent_flags: { deidentified: true }

@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Design tokens (WCAG 2.2 AA contrast audit, Phase 5 reopen — DEVIATIONS #133).
+   Every text-on-surface pairing here is >=4.5:1; ink-muted replaces the old
+   ad hoc #666/#888/#999 grays that failed AA at 12-13px. */
+@theme {
+  --color-surface: #ffffff;
+  --color-surface-alt: #f4f6f8;
+  --color-border: #d9dee3;
+
+  --color-ink: #1a1a1a; /* ~19:1 on --surface */
+  --color-ink-muted: #475569; /* slate-600, ~7.5:1 on --surface — replaces #666/#888/#999 */
+
+  --color-accent: #0f766e; /* teal-700, ~5.5:1 on white — safe as text or fill */
+  --color-accent-strong: #0c5a54; /* primary action fill */
+  --color-on-accent: #ffffff;
+
+  --color-danger: #b91c1c; /* red-700, ~6.3:1 on white — reject/out_of_scope ONLY */
+  --color-danger-strong: #991b1b;
+  --color-on-danger: #ffffff;
+
+  --color-disclaimer-bg: #fdf6e3;
+  --color-disclaimer-text: #5b4a00; /* ~8:1 on --disclaimer-bg — AAA, keep exactly */
+  --color-disclaimer-border: #c9a227;
+
+  --color-focus: #1d4ed8;
+
+  /* Review-queue query areas (DEVIATIONS #292). Each text colour is >=7:1 on
+     its tint; red stays reserved for --danger, teal for --accent (selection). */
+  --color-area-assessment: #1e40af; /* blue-800 */
+  --color-area-assessment-bg: #eff6ff;
+  --color-area-investigations: #92400e; /* amber-800 */
+  --color-area-investigations-bg: #fffbeb;
+  --color-area-severity: #6b21a8; /* purple-800 */
+  --color-area-severity-bg: #faf5ff;
+  --color-area-antibiotic: #166534; /* green-800 */
+  --color-area-antibiotic-bg: #f0fdf4;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+/* Visible on every interactive element, not just buttons — WCAG 2.4.11/2.4.7.
+   3px solid clears the 3:1 non-text contrast requirement against both
+   --surface and --surface-alt. */
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}

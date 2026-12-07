@@ -1,0 +1,7 @@
+# Pins the CUDA build of torch for `make lock` (DEVIATIONS.md #332).
+# PyPI's default torch 2.14.0 wheel is the CUDA 13.0 build, which needs NVIDIA
+# driver >= 580; the reference host runs 575.57.08 (CUDA <= 12.9). The cu126
+# build from the PyTorch index runs on driver >= 525 and falls back to CPU
+# where there is no GPU. Same torch version, only the CUDA variant differs.
+# torchvision (requirements-layout.txt) must use the matching +cu126 build.
+torch==2.14.0+cu126
